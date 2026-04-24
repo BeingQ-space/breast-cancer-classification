@@ -45,3 +45,5 @@ Below are the steps:
 - run the code cells sequentially,
 - look for any corresponding outputs to understand the results or data structure,
 - if a rerun is required, it is recommended to clear all outputs and restart the kernel to prevent any data corruption.
+
+For reference on how the notebooks should look like after running them completely, two pdf files are available to view in the examples folder.
