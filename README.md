@@ -1,4 +1,4 @@
-# Breast Cancer Feature-Extraction and Classification
+# Breast Cancer Feature Extraction and Classification
 This project aims to classify breast cancer cells into benign or malignant. To perform this binary classification, we rely on two datasets:
 - Structured Data (tabular from sklearn): Breast Cancer Wisconsin (Diagnostic) Data Set
 - Unstructured Data (images from medmnist): BreastMNIST
@@ -31,6 +31,7 @@ my_ml-project/
 
 
 ## Run the Program
+### Scripts
 After installing the above packages (or more, if demanded by the terminal), run the two files in the following order:
 - extract.py
 - classify.py
@@ -38,3 +39,9 @@ After installing the above packages (or more, if demanded by the terminal), run 
 The extract.py file trains the DNN models, extracts features from the BreastMNIST image dataset and outputs them to the database folder and the models to the models folder.
 The classify.py file trains the classical models, classifies the Wisconsin data, selects the best model, classifies the BreastMNIST image features, and compare performance.
 
+### Notebooks
+Given that this project was initially built using notebooks, they are the primary choice for running the program/s and also serve as a backup if the scripts fail for any reason.
+Below are the steps:
+- run the code cells sequentially,
+- look for any corresponding outputs to understand the results or data structure,
+- if a rerun is required, it is recommended to clear all outputs and restart the kernel to prevent any data corruption.
