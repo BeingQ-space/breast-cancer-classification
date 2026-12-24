@@ -1,3 +1,17 @@
+# ---
+# jupyter:
+#   jupytext:
+#     text_representation:
+#       extension: .py
+#       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.8
+#   kernelspec:
+#     display_name: .venv
+#     language: python
+#     name: python3
+# ---
+
 # %% [markdown]
 # ---
 # title: "Breast Cancer Classification"
@@ -14,33 +28,35 @@
 
 # %%
 # Import
-import time
-
-import matplotlib.pyplot as plt
 import numpy as np
+import matplotlib.pyplot as plt
 import pandas as pd
 import shap
+import time
+
 from IPython.display import display
+
 from sklearn.base import clone
 from sklearn.datasets import load_breast_cancer
 from sklearn.decomposition import PCA
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    ConfusionMatrixDisplay,
-    accuracy_score,
-    auc,
-    classification_report,
-    confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_curve,
-)
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
+
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_curve,
+    auc,
+)
+from sklearn.metrics import classification_report
+from sklearn.metrics import ConfusionMatrixDisplay
 
 # %% [markdown]
 # ## 2. Load & Describe Dataset
@@ -119,11 +135,12 @@ models = {
     ),
 }
 
+
 # %% [markdown]
-# ## 5. Define Necessary Functions (Total = 7)
+# ## 5. Define Necessary Functions (Total = 8)
 
 # %%
-# Useful Function/s
+# Useful Function(s)
 # FUNCTION 1
 
 
@@ -148,7 +165,7 @@ def plot_pca(X, y, title):
 # FUNCTION 2
 def plot_roc(model, X, y, title):
     """
-    Generates Receiver Operating Characterisitc (ROC) curve.
+    Generates Receiver Operating Characteristic (ROC) curve.
     Supports models using either probability outputs or decision functions.
     """
 
@@ -168,7 +185,7 @@ def plot_roc(model, X, y, title):
     # plot
     plt.figure(figsize=(6, 5))
     plt.plot(fpr, tpr, label=f"AUC = {roc_auc:.3f}")
-    plt.plot([0, 1], [0, 2], "--", color="gray")
+    plt.plot([0, 1], [0, 1], "--", color="gray")
     plt.title(title)
     plt.xlabel("False Positive Rate")
     plt.ylabel("True Positive Rate")
@@ -216,7 +233,6 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
 
     ## confusion matrix + its plot
     print("\n### Confusion Matrix ###")
-    cm = confusion_matrix(y_test, y_pred)
     ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
     plt.title(f"CM - {model_name}")
     plt.show()
@@ -238,13 +254,15 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
         "Recall": rec,
         "F1": f1,
         "Train Time": train_time,
+        "X_train": X_train,
+        "X_test": X_test,
     }
 
 
 # FUNCTION 4
 def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
     """
-    Evaluates multiple models on a provided datasset and display the results in a table.
+    Evaluates multiple models on a provided dataset and displays the results in a table.
     Applies feature scaling when required.
     """
 
@@ -283,7 +301,7 @@ def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
     return pd.DataFrame(results)
 
 
-# FUNCTION 6
+# FUNCTION 5
 def display_results(df):
     """
     Formats and displays evaluation results as a table.
@@ -292,7 +310,9 @@ def display_results(df):
 
     # remove unrequired columns + sort
     df_clean = (
-        df.drop(columns=["ModelObj"]).sort_values(by="F1", ascending=False).copy()
+        df.drop(columns=["ModelObj", "X_train", "X_test"])
+        .sort_values(by="F1", ascending=False)
+        .copy()
     )
 
     # round values
@@ -306,7 +326,7 @@ def display_results(df):
     display(df_clean)
 
 
-# FUNCTION 7
+# FUNCTION 6
 def plot_feature_contribution(
     best_model, best_model_key, feature_names, X_test, y_test
 ):
@@ -356,7 +376,7 @@ def plot_feature_contribution(
     plt.show()
 
 
-# FUNCTION 8
+# FUNCTION 7
 def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     """
     Computes and plots SHAP analysis on the best (deep neural network) model.
@@ -369,7 +389,7 @@ def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     shap.summary_plot(shap_values, sample, show=True)
 
 
-# FUNCTION 9
+# FUNCTION 8
 def best_evaluate_select(
     models,
     X_train_w,
@@ -418,8 +438,10 @@ def best_evaluate_select(
         f"NOTE: Found the best classical model -> {best_model_name.split(' USING ')[0]}"
     )
     print("------------------------------------------------------------------------")
-    print(f"\n### {best_model_name} FEATURE CONTRIBUTION PLOT ###")
-    plot_feature_contribution(best_model, best_key, feature_names, X_test_w, y_test_w)
+    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_model_name}  ###")
+    plot_feature_contribution(
+        best_model, best_key, feature_names, best_row["X_test"], y_test_w
+    )
 
     print(
         "\n------------------------------------------------------------------------------------------------------------"
@@ -453,7 +475,7 @@ def best_evaluate_select(
         y_test_dnn,
     )
 
-    df_results_2_3 = pd.concat([df_results_2, df_results_3])
+    df_results_2_3 = pd.concat([df_results_2, df_results_3], ignore_index=True)
 
     # 2. Find best deep neural network
     best_row_dnn = df_results_2_3.sort_values(by="F1", ascending=False).iloc[0]
@@ -465,18 +487,16 @@ def best_evaluate_select(
     print("\n------------------------------------------------------------------------")
     print(f"NOTE: Found the best DNN model -> {print_dnn}")
     print("------------------------------------------------------------------------")
-    print(f"\n### {best_dnn_name} FEATURE CONTRIBUTION PLOT ###")
+    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_dnn_name} ###")
     plot_shap_feature_contribution(
-        best_dnn,
-        X_train_cnn if "CustomCNN" in best_dnn_name else X_train_resnet,
-        X_test_cnn if "CustomCNN" in best_dnn_name else X_test_resnet,
+        best_dnn, best_row_dnn["X_train"], best_row_dnn["X_test"]
     )
 
-    # Diplay summarized results
+    # Display summarized results
     print(
         "\n------------------------------------------------------------------------------------------------------------"
     )
-    print("FINAL TASK: Diplaying summarized results in two tables...")
+    print("FINAL TASK: Displaying summarized results in two tables...")
     print(
         "------------------------------------------------------------------------------------------------------------"
     )
@@ -487,11 +507,9 @@ def best_evaluate_select(
     print("\nRESULTS USING CustomCNN + ResNet18 FEATURES")
     display_results(df_results_2_3)
 
-    # return df_results_1, df_results_2_3
-
 
 # %% [markdown]
-# ## 6. Per Model Evaluation, Best Model Selection, & Revaluation on Different Dataset
+# ## 6. Per Model Evaluation, Best Model Selection, & Re-evaluation on Different Dataset
 
 # %%
 ## select best baseline model
