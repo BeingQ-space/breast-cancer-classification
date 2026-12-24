@@ -1,3 +1,9 @@
-examples/.gitkeep
-notebooks/.gitkeep
-src/.gitkeep
+.DS_Store
+.venv/
+.env
+__pycache__/
+.ipynb_checkpoints/
+database/*
+!database/.gitkeep
+models/*
+!models/.gitkeep
