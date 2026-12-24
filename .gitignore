@@ -7,3 +7,10 @@ database/*
 !database/.gitkeep
 models/*
 !models/.gitkeep
+results/
+.*_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/

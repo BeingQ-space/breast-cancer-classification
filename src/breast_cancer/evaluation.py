@@ -1,149 +1,30 @@
-# ---
-# jupyter:
-#   jupytext:
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.8
-#   kernelspec:
-#     display_name: .venv
-#     language: python
-#     name: python3
-# ---
+"""Training, evaluating, and explaining the classical models."""
 
-# %% [markdown]
-# ---
-# title: "Breast Cancer Classification"
-#
-# dataset: "Breast Cancer Wisconsin (Diagnostic) Data Set"
-# format: html
-# ---
-
-# %% [markdown]
-# # Implementation Using Various Models
-
-# %% [markdown]
-# ## 1. Import Relevant Libraries, Modules, & Models
-
-# %%
-# Import
-import numpy as np
-import matplotlib.pyplot as plt
-import pandas as pd
-import shap
 import time
 
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import shap
 from IPython.display import display
-
 from sklearn.base import clone
-from sklearn.datasets import load_breast_cancer
 from sklearn.decomposition import PCA
 from sklearn.inspection import permutation_importance
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-
 from sklearn.metrics import (
+    ConfusionMatrixDisplay,
     accuracy_score,
+    auc,
+    classification_report,
+    f1_score,
     precision_score,
     recall_score,
-    f1_score,
     roc_curve,
-    auc,
 )
-from sklearn.metrics import classification_report
-from sklearn.metrics import ConfusionMatrixDisplay
-
-# %% [markdown]
-# ## 2. Load & Describe Dataset
-
-# %%
-# Load Dataset
-dataset = load_breast_cancer()
-X = dataset.data  # numerical features
-y = dataset.target  # numerical targets
-
-feature_names = dataset.feature_names
-target_names = dataset.target_names
-
-# dataset description
-print(dataset.DESCR)
-
-# %% [markdown]
-# ## 3. Loading Data
-
-# %% [markdown]
-# ### 3.1 Load Deep Neural Network Features (Load Features + Print Shape)
-
-# %%
-scaler_dnn = StandardScaler()  # scaler
-
-# CustomCNN features
-X_train_cnn = np.load("../database/cnn_features_train.npy")
-X_test_cnn = np.load("../database/cnn_features_test.npy")
-
-# ResNet18 features
-X_train_resnet = np.load("../database/resnet_features_train.npy")
-X_test_resnet = np.load("../database/resnet_features_test.npy")
-
-y_train_dnn = np.load("../database/y_train.npy")
-y_test_dnn = np.load("../database/y_test.npy")
-
-# print for observation/validation
-print("X Train (CNN) =", X_train_cnn.shape, "| X Test (CNN) = ", X_test_cnn.shape)
-print(
-    "X Train (ResNet) =",
-    X_train_resnet.shape,
-    "| X Test (ResNet)= ",
-    X_test_resnet.shape,
-)
-print("y Train =", y_train_dnn.shape, "| y Test = ", y_test_dnn.shape)
-
-# %% [markdown]
-# ### 3.2 Load Wisconsin Features (Split Data + Print Shape)
-
-# %%
-scaler_w = StandardScaler()  # scaler
-
-# Train & Test Split
-X_train_w, X_test_w, y_train_w, y_test_w = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-
-# print for observation/validation
-print(
-    "X Train (Wisconsin) = ", X_train_w.shape, "| X Test (Wisconsin) = ", X_test_w.shape
-)
-print(
-    "y Train (Wisconsin) = ", y_train_w.shape, "| y Test (Wisconsin) = ", y_test_w.shape
-)
-
-# %% [markdown]
-# ## 4. Initialize Classical Models' Architecture
-
-# %%
-# Models
-models = {
-    "Logistic Regression": LogisticRegression(max_iter=5000, random_state=42),
-    "Random Forest": RandomForestClassifier(n_estimators=200, random_state=42),
-    "Support Vector Machine": SVC(
-        kernel="rbf", C=1, gamma="scale", probability=True, random_state=42
-    ),
-}
+from sklearn.preprocessing import StandardScaler
 
 
-# %% [markdown]
-# ## 5. Define Necessary Functions (Total = 8)
-
-# %%
-# Useful Function(s)
+# TOTAL FUNCTIONS DEFINED: 8
 # FUNCTION 1
-
-
 def plot_pca(X, y, title):
     """Performs Principal Component Analysis (PCA) and plots it in 2D."""
 
@@ -268,10 +149,8 @@ def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
 
     # (preprocess) feature scaling (to transform numerical features into common, comparable range)
     # used for Logistic Regression & SVM
-    if dataset_name in ["CustomCNN", "ResNet18"]:
-        scaler = scaler_dnn
-    else:
-        scaler = scaler_w
+    # (a new scaler per call, fitted on the training data only)
+    scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
     X_test_scaled = scaler.transform(X_test)
 
@@ -402,6 +281,7 @@ def best_evaluate_select(
     y_train_dnn,
     y_test_w,
     y_test_dnn,
+    feature_names,
 ):
     """
     Finds the best classical model using Wisconsin dataset, and
@@ -507,22 +387,4 @@ def best_evaluate_select(
     print("\nRESULTS USING CustomCNN + ResNet18 FEATURES")
     display_results(df_results_2_3)
 
-
-# %% [markdown]
-# ## 6. Per Model Evaluation, Best Model Selection, & Re-evaluation on Different Dataset
-
-# %%
-## select best baseline model
-best_evaluate_select(
-    models,
-    X_train_w,
-    X_train_cnn,
-    X_train_resnet,
-    X_test_w,
-    X_test_cnn,
-    X_test_resnet,
-    y_train_w,
-    y_train_dnn,
-    y_test_w,
-    y_test_dnn,
-)
+    return df_results_1, df_results_2_3

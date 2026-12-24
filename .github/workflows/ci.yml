@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MPLBACKEND: Agg # plots are drawn without opening windows
+  UV_PYTHON: "3.13"
+
+jobs:
+  hygiene:
+    name: Lint, format, and repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Lock file is up to date
+        run: uv lock --check
+
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Pre-commit hooks (ruff, jupytext sync, personal data, file checks)
+        run: SKIP=no-commit-to-branch uv run --only-group dev pre-commit run --all-files --show-diff-on-failure
+
+      - name: Notebooks contain no error outputs
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          errors = [
+              f"{path}, cell {i}"
+              for path in sorted(glob.glob("notebooks/*.ipynb"))
+              for i, cell in enumerate(json.load(open(path))["cells"])
+              for out in cell.get("outputs", [])
+              if out.get("output_type") == "error"
+          ]
+          for e in errors:
+              print(f"::error::Error output in {e}")
+          sys.exit(1 if errors else 0)
+          PY
+
+      - name: No generated files are committed
+        run: |
+          if git ls-files | grep -E '\.(npy|pth|pt)$|(^|/)\.DS_Store$|^\.venv/|^results/'; then
+            echo "::error::Generated or local files are tracked by git (listed above)"
+            exit 1
+          fi
+
+      - name: requirements.txt matches pyproject.toml
+        run: |
+          python3 - <<'PY'
+          import re, sys, tomllib
+
+          def norm(line):
+              line = re.sub(r"\s", "", line).lower()
+              name, _, version = line.partition("==")
+              return re.sub(r"[-_.]+", "-", name) + "==" + version
+
+          project = {norm(d) for d in tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]}
+          reqs = {norm(l) for l in open("requirements.txt") if l.strip() and not l.startswith("#")}
+          for d in sorted(project - reqs):
+              print(f"::error::In pyproject.toml but not requirements.txt: {d}")
+          for d in sorted(reqs - project):
+              print(f"::error::In requirements.txt but not pyproject.toml: {d}")
+          sys.exit(1 if project != reqs else 0)
+          PY
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Run tests with coverage
+        run: uv run pytest --cov=breast_cancer --cov-report=term-missing --cov-report=xml --cov-fail-under=70
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  notebooks:
+    name: Notebooks end to end (${{ matrix.os }})
+    needs: [hygiene, tests]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # pushes to main: Linux only (saves minutes); pull requests and manual runs: all three
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Cache dataset and pretrained weights
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.medmnist
+            ~/.cache/torch
+          key: data-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+
+      - name: Run extract (1 epoch)
+        run: |
+          mkdir -p executed
+          uv run papermill notebooks/extract.ipynb executed/extract.ipynb -k python3 --cwd notebooks -p EPOCHS 1
+
+      - name: Run classify
+        run: uv run papermill notebooks/classify.ipynb executed/classify.ipynb -k python3 --cwd notebooks
+
+      - name: Quality gate (Wisconsin results must not drop)
+        run: uv run pytest tests/test_metrics.py
+
+      - name: Scores summary
+        if: always()
+        run: |
+          if [ -f results/metrics.json ]; then
+            uv run python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("results/metrics.json"))
+          print("| Pipeline | Accuracy | Precision | Recall | F1 |\n|---|---|---|---|---|")
+          for name, s in m.items():
+              print(f"| {name} | {s['Accuracy']} | {s['Precision']} | {s['Recall']} | {s['F1']} |")
+          print("\nImage results use 1 training epoch, so they are lower than the committed results.")
+          PY
+          fi
+
+      - name: Upload executed notebooks and scores
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notebooks-${{ matrix.os }}
+          path: |
+            executed/
+            results/metrics.json
+          if-no-files-found: ignore
+
+  scripts:
+    name: Scripts run (Linux)
+    needs: [hygiene, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Cache dataset and pretrained weights
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.medmnist
+            ~/.cache/torch
+          key: data-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+
+      - name: Run the generated scripts (1 epoch)
+        run: |
+          sed -i 's/^EPOCHS = 15$/EPOCHS = 1/' scripts/extract.py
+          grep -q '^EPOCHS = 1$' scripts/extract.py
+          uv run python scripts/extract.py
+          uv run python scripts/classify.py
+
+  security:
+    name: Dependency vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Audit every locked package
+        run: |
+          uv export --format requirements-txt --no-hashes --no-emit-project --all-groups -o audit-requirements.txt
+          # Reviewed exceptions (2026-12-24); remove each once a fixed version is adopted:
+          #   PYSEC-2025-194 (torch, CVE-2025-3000): memory corruption in torch.jit.script on the local host.
+          #     The project never calls torch.jit.script. Upgrade torch (fix: 2.13.0) in a separate change.
+          #   CVE-2026-137940 (pillow): crash in ImageMath division on a crafted TIFF; no fixed release yet.
+          #     The project never uses ImageMath or opens TIFF files.
+          #   PYSEC-2026-3447 and GHSA-xmj3-9gf7-h52w (setuptools): MANIFEST.in exclusions in source
+          #     distributions on macOS, and legacy wheel-as-egg installs on Windows. setuptools is only here
+          #     because torch 2.11.0 requires setuptools<82; the project builds with hatchling and uses neither
+          #     feature. Fixed versions (83.0.0, 84.1.0) arrive with the torch upgrade.
+          uv run --only-group dev pip-audit -r audit-requirements.txt --no-deps --disable-pip --progress-spinner off \
+            --ignore-vuln PYSEC-2025-194 \
+            --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln PYSEC-2026-3447 \
+            --ignore-vuln GHSA-xmj3-9gf7-h52w

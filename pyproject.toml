@@ -1,0 +1,64 @@
+[project]
+name = "breast-cancer-classification"
+version = "0.1.0"
+description = "Benign vs. malignant classification on the Breast Cancer Wisconsin and BreastMNIST datasets."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "ipykernel==7.2.0",
+    "ipywidgets==8.1.9",
+    "matplotlib==3.10.8",
+    "medmnist==3.0.2",
+    "numpy==2.4.3",
+    "pandas==3.0.1",
+    "scikit-learn==1.8.0",
+    "shap==0.51.0",
+    "torch==2.11.0",
+    "torchvision==0.26.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/breast_cancer"]
+
+[dependency-groups]
+dev = [
+    "jupytext>=1.19.8",
+    "nbclient>=0.11.0",
+    "nbformat>=5.11.1",
+    "papermill>=2.7.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+# only resolve package versions published at least two weeks before this date
+exclude-newer = "14 days"
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+extend-exclude = ["scripts"]  # scripts are generated from the notebooks
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP", "NPY"]
+
+[tool.jupytext]
+formats = "notebooks///ipynb,scripts///py:percent"
+notebook_metadata_filter = "-all"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore:FigureCanvasAgg is non-interactive:UserWarning"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["breast_cancer"]

@@ -70,21 +70,34 @@ Some notes on the above table:
 After cloning, the directory should look as shown below:
 ```
 breast-cancer-classification/
+├── .github/
+│   ├── workflows/ci.yml   # checks that run on every pull request
+│   └── dependabot.yml     # weekly dependency updates
 ├── assets/                # images used in this README
 ├── database/              # extracted image features will be saved here (.npy)
 ├── models/                # trained dnn models will be saved here (.pth)
 ├── notebooks/
-│   ├── extract.ipynb
-│   └── classify.ipynb
+│   ├── extract.ipynb      # train dnn + extract image features
+│   └── classify.ipynb     # train classical models + classify tabular and extracted features
+├── scripts/
+│   ├── extract.py         # same as extract.ipynb, generated automatically
+│   └── classify.py        # same as classify.ipynb, generated automatically
 ├── src/
-│   ├── extract.py         # train dnn + extract image features
-│   └── classify.py        # train classical models + classify custom and extracted features
+│   └── breast_cancer/     # reusable code used by the notebooks and scripts
+│       ├── data.py
+│       ├── models.py
+│       └── evaluation.py
+├── tests/                 # unit tests
 ├── .gitignore
+├── .pre-commit-config.yaml
 ├── LICENSE
 ├── README.md
-└── requirements.txt
+├── pyproject.toml         # project settings and dependencies
+├── requirements.txt       # dependencies for pip users
+└── uv.lock                # exact versions of every package
 ```
-The database and models folders are empty in the repository. Their contents are created when running the extract step.
+
+The database and models folders are empty in the repository. Their contents are created when running the extract step. A results folder with the latest scores (metrics.json) is created when running the classify step.
 
 ## Prepare Environment and Data
 Install uv if you don't have it:
@@ -93,28 +106,28 @@ Install uv if you don't have it:
 
 Then, from the project folder, create the virtual environment and install the packages:
 ```
-uv venv --python 3.13
-uv pip install -r requirements.txt
+uv sync
 ```
+This creates the .venv folder with Python 3.13, installs the exact package versions from uv.lock, and installs the project's own code from src/breast_cancer.
+
 Activate the environment before running anything:
 - MacOS: `source .venv/bin/activate`
 - Windows: `.venv\Scripts\activate`
 
-If you prefer pip, create the environment with `python -m venv .venv`, activate it as shown above, and run `pip install -r requirements.txt`.
+If you prefer pip, create the environment with `python -m venv .venv`, activate it as shown above, and run `pip install -r requirements.txt` followed by `pip install -e .` (the second command installs the project's own code).
 
 Ensure access to the internet, since the datasets are downloaded upon running the files for the first time.
 
 
 ## Run the Program
 ### Scripts
-Run the two files from inside the src folder, in the following order:
+Run the two files from the project folder, in the following order:
 ```
-cd src
-python extract.py
-python classify.py
+python scripts/extract.py
+python scripts/classify.py
 ```
 The extract.py file trains the DNN models, extracts features from the BreastMNIST image dataset, and outputs them to the database folder and the models to the models folder.
-The classify.py file trains the classical models, classifies the Wisconsin data, selects the best model, classifies the BreastMNIST image features, and compares performance.
+The classify.py file trains the classical models, classifies the Wisconsin data, selects the best model, classifies the BreastMNIST image features, compares performance, and saves the scores to results/metrics.json.
 
 The plots open in separate windows. Close each one to let the script continue.
 
@@ -130,12 +143,32 @@ Below are the steps:
 The notebooks in this repository already include the outputs from the latest run.
 
 
+## Tests and Development
+Run the unit tests with:
+```
+uv run pytest
+```
+
+Because the notebooks are the source of the pipeline, edit them rather than the scripts. The scripts are regenerated from the notebooks on every commit by the pre-commit hooks, which also format the code with ruff and block local file paths or email addresses from being committed. Set them up once with:
+```
+uv run pre-commit install
+```
+
+Changes go through pull requests, and each pull request runs the following checks on GitHub Actions:
+- linting, formatting, and repository checks,
+- unit tests with a coverage report,
+- both notebooks end to end (with 1 training epoch) on MacOS, Windows, and Linux, plus a check that the Wisconsin results do not drop,
+- the generated scripts on Linux,
+- a vulnerability scan of every locked package.
+
+
 # Limitations and Future Work
 - The best model is selected using the test set. Model selection should move to the validation split or cross-validation.
 - Metrics should be reported for the malignant class, along with precision-recall curves.
 - The Custom CNN underfits. Class weights, batch normalization, or more epochs could help.
 - BreastMNIST is also available at 64, 128, and 224 pixels, which should give the image models more to work with.
 - The CNN classification heads could be evaluated directly, and Grad-CAM could show which image regions the models focus on.
+- PyTorch 2.11.0 has a known security advisory (CVE-2025-3000) in torch.jit.script, which this project does not use. Upgrading to 2.13.0 or newer is planned and will also allow newer versions of setuptools.
 
 
 # Disclaimer
