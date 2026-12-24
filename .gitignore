@@ -8,3 +8,9 @@ database/*
 models/*
 !models/.gitkeep
 results/
+.*_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
