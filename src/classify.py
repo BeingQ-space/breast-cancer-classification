@@ -1,17 +1,3 @@
-# ---
-# jupyter:
-#   jupytext:
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.8
-#   kernelspec:
-#     display_name: .venv
-#     language: python
-#     name: python3
-# ---
-
 # %% [markdown]
 # ---
 # title: "Breast Cancer Classification"
@@ -28,35 +14,32 @@
 
 # %%
 # Import
-import numpy as np
-import matplotlib.pyplot as plt
-import pandas as pd
-import shap
 import time
 
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import shap
 from IPython.display import display
-
 from sklearn.base import clone
 from sklearn.datasets import load_breast_cancer
 from sklearn.decomposition import PCA
-from sklearn.inspection import permutation_importance
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-
 from sklearn.metrics import (
+    ConfusionMatrixDisplay,
     accuracy_score,
+    auc,
+    classification_report,
+    f1_score,
     precision_score,
     recall_score,
-    f1_score,
     roc_curve,
-    auc,
 )
-from sklearn.metrics import classification_report
-from sklearn.metrics import ConfusionMatrixDisplay
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 
 # %% [markdown]
 # ## 2. Load & Describe Dataset
@@ -134,7 +117,6 @@ models = {
         kernel="rbf", C=1, gamma="scale", probability=True, random_state=42
     ),
 }
-
 
 # %% [markdown]
 # ## 5. Define Necessary Functions (Total = 8)

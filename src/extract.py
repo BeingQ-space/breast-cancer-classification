@@ -1,17 +1,3 @@
-# ---
-# jupyter:
-#   jupytext:
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.8
-#   kernelspec:
-#     display_name: .venv
-#     language: python
-#     name: python3
-# ---
-
 # %% [markdown]
 # ---
 # title: "Breast Cancer Feature-Extraction"
@@ -34,14 +20,12 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torchvision.models as models
-
 from medmnist import BreastMNIST
 from torch.utils.data import DataLoader
 from torchvision import transforms
 
 # reproducibility
 torch.manual_seed(42)
-np.random.seed(42)
 
 # %% [markdown]
 # ## 2. Select the Appropriate Device (for Apple laptops)
@@ -59,7 +43,6 @@ print(device)
 
 # %% [markdown]
 # ## 3. The Custom CNN Model & Additional Functions
-
 
 # %%
 # CLASS 1
