@@ -9,12 +9,18 @@
 # %% [markdown]
 # # Implementation of Feature Extraction Using Custom CNN & Fine-tuned ResNet18 Models
 
+# %% tags=["parameters"]
+# Parameters (CI overrides these with papermill)
+EPOCHS = 15
+SEED = 42
+
 # %% [markdown]
 # ## 1. Import Relevant Libraries, Modules, Models, & Dataset
 
 # %%
 # Import
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -25,7 +31,16 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 
 # reproducibility
-torch.manual_seed(42)
+torch.manual_seed(SEED)
+
+# project folders (found by searching upward for pyproject.toml)
+ROOT = next(
+    p for p in [Path.cwd(), *Path.cwd().parents] if (p / "pyproject.toml").exists()
+)
+DATABASE_DIR = ROOT / "database"
+MODELS_DIR = ROOT / "models"
+DATABASE_DIR.mkdir(exist_ok=True)
+MODELS_DIR.mkdir(exist_ok=True)
 
 # %% [markdown]
 # ## 2. Select the Appropriate Device (for Apple laptops)
@@ -267,7 +282,7 @@ print("Train batches = ", len(train_loader))
 # CustomCNN pipeline
 ## train CustomCNN & extract features
 cnn = CustomCNN().to(device)
-cnn = train_cnn(cnn, train_loader, 15)
+cnn = train_cnn(cnn, train_loader, EPOCHS)
 cnn_features_model = nn.Sequential(
     cnn.features
 )  # remove classifiers, preserve features
@@ -299,7 +314,7 @@ for param in resnet.fc.parameters():  # unfreeze classifier head
 
 ## train ResNet18 & extract features
 resnet.to(device)
-resnet = train_resnet(resnet, train_loader, 15)
+resnet = train_resnet(resnet, train_loader, EPOCHS)
 resnet_features_model = nn.Sequential(
     *list(resnet.children())[:-1]
 )  # remove classifiers, preserve features to extract them
@@ -313,13 +328,13 @@ X_test_resnet, _ = extract_features(resnet_features_model, test_loader)
 print("ResNet18 feature shape = ", X_train_resnet.shape)
 
 # save models
-torch.save(cnn.state_dict(), "../models/trained_cnn.pth")
-torch.save(resnet.state_dict(), "../models/trained_resnet.pth")
+torch.save(cnn.state_dict(), MODELS_DIR / "trained_cnn.pth")
+torch.save(resnet.state_dict(), MODELS_DIR / "trained_resnet.pth")
 
 # save data
-np.save("../database/cnn_features_train.npy", X_train_cnn)
-np.save("../database/cnn_features_test.npy", X_test_cnn)
-np.save("../database/resnet_features_train.npy", X_train_resnet)
-np.save("../database/resnet_features_test.npy", X_test_resnet)
-np.save("../database/y_train.npy", y_train)
-np.save("../database/y_test.npy", y_test)
+np.save(DATABASE_DIR / "cnn_features_train.npy", X_train_cnn)
+np.save(DATABASE_DIR / "cnn_features_test.npy", X_test_cnn)
+np.save(DATABASE_DIR / "resnet_features_train.npy", X_train_resnet)
+np.save(DATABASE_DIR / "resnet_features_test.npy", X_test_resnet)
+np.save(DATABASE_DIR / "y_train.npy", y_train)
+np.save(DATABASE_DIR / "y_test.npy", y_test)

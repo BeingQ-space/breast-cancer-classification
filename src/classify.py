@@ -14,7 +14,9 @@
 
 # %%
 # Import
+import json
 import time
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -41,6 +43,14 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
+# project folders (found by searching upward for pyproject.toml)
+ROOT = next(
+    p for p in [Path.cwd(), *Path.cwd().parents] if (p / "pyproject.toml").exists()
+)
+DATABASE_DIR = ROOT / "database"
+RESULTS_DIR = ROOT / "results"
+RESULTS_DIR.mkdir(exist_ok=True)
+
 # %% [markdown]
 # ## 2. Load & Describe Dataset
 
@@ -66,15 +76,15 @@ print(dataset.DESCR)
 scaler_dnn = StandardScaler()  # scaler
 
 # CustomCNN features
-X_train_cnn = np.load("../database/cnn_features_train.npy")
-X_test_cnn = np.load("../database/cnn_features_test.npy")
+X_train_cnn = np.load(DATABASE_DIR / "cnn_features_train.npy")
+X_test_cnn = np.load(DATABASE_DIR / "cnn_features_test.npy")
 
 # ResNet18 features
-X_train_resnet = np.load("../database/resnet_features_train.npy")
-X_test_resnet = np.load("../database/resnet_features_test.npy")
+X_train_resnet = np.load(DATABASE_DIR / "resnet_features_train.npy")
+X_test_resnet = np.load(DATABASE_DIR / "resnet_features_test.npy")
 
-y_train_dnn = np.load("../database/y_train.npy")
-y_test_dnn = np.load("../database/y_test.npy")
+y_train_dnn = np.load(DATABASE_DIR / "y_train.npy")
+y_test_dnn = np.load(DATABASE_DIR / "y_test.npy")
 
 # print for observation/validation
 print("X Train (CNN) =", X_train_cnn.shape, "| X Test (CNN) = ", X_test_cnn.shape)
@@ -489,13 +499,15 @@ def best_evaluate_select(
     print("\nRESULTS USING CustomCNN + ResNet18 FEATURES")
     display_results(df_results_2_3)
 
+    return df_results_1, df_results_2_3
+
 
 # %% [markdown]
 # ## 6. Per Model Evaluation, Best Model Selection, & Re-evaluation on Different Dataset
 
 # %%
 ## select best baseline model
-best_evaluate_select(
+df_results_w, df_results_dnn = best_evaluate_select(
     models,
     X_train_w,
     X_train_cnn,
@@ -508,3 +520,15 @@ best_evaluate_select(
     y_test_w,
     y_test_dnn,
 )
+
+# %%
+# Save scores (read by CI)
+metrics = {
+    row["Model"]: {
+        k: round(float(row[k]), 4) for k in ["Accuracy", "Precision", "Recall", "F1"]
+    }
+    for _, row in pd.concat([df_results_w, df_results_dnn]).iterrows()
+}
+with open(RESULTS_DIR / "metrics.json", "w") as f:
+    json.dump(metrics, f, indent=2)
+print(json.dumps(metrics, indent=2))
