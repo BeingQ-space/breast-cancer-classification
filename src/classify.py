@@ -1,19 +1,6 @@
 # %% [markdown]
 # ---
 # title: "Breast Cancer Classification"
-# author:
-#   - name: ""
-#     email: ""
-#     affiliation:
-#       - ref: uni
-#   - name: ""
-#     email: ""
-#     affiliation:
-#       - ref: uni
-# affiliations:
-#   - id: uni
-#     name: ""
-#     city: ""
 #
 # dataset: "Breast Cancer Wisconsin (Diagnostic) Data Set"
 # format: html

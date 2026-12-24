@@ -1,19 +1,6 @@
 # %% [markdown]
 # ---
-# title: "Breast Cancer Features Extraction"
-# author:
-#   - name: ""
-#     email: ""
-#     affiliation:
-#       - ref: uni
-#   - name: ""
-#     email: ""
-#     affiliation:
-#       - ref: uni
-# affiliations:
-#   - id: uni
-#     name: ""
-#     city: ""
+# title: "Breast Cancer Feature-Extraction"
 #
 # dataset: "BreastMNIST Data Set"
 # format: html
