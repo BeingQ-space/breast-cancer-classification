@@ -1,3 +1,17 @@
+# ---
+# jupyter:
+#   jupytext:
+#     text_representation:
+#       extension: .py
+#       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.8
+#   kernelspec:
+#     display_name: .venv
+#     language: python
+#     name: python3
+# ---
+
 # %% [markdown]
 # ---
 # title: "Breast Cancer Feature-Extraction"
@@ -20,9 +34,14 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torchvision.models as models
+
 from medmnist import BreastMNIST
 from torch.utils.data import DataLoader
 from torchvision import transforms
+
+# reproducibility
+torch.manual_seed(42)
+np.random.seed(42)
 
 # %% [markdown]
 # ## 2. Select the Appropriate Device (for Apple laptops)
@@ -36,6 +55,7 @@ device = torch.device(
     else "cpu"
 )
 print(device)
+
 
 # %% [markdown]
 # ## 3. The Custom CNN Model & Additional Functions
@@ -130,7 +150,7 @@ def train_cnn(model, train_loader, epochs=9):
 def train_resnet(model, train_loader, epochs=9):
     """
     Fine-tunes a ResNet18 model for binary classification via Transfer Learning.
-    Only certain layers are trainable (if required_grad=True).
+    Only certain layers are trainable (if requires_grad=True).
     """
 
     model.to(device)
@@ -206,10 +226,19 @@ def load_medmnist():
     test_dataset = BreastMNIST(split="test", transform=transform, download=True)
 
     # batch loaders
-    train_loader = DataLoader(train_dataset, batch_size=64, shuffle=True)
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=64,
+        shuffle=True,  # for training
+    )
+    train_eval_loader = DataLoader(
+        train_dataset,
+        batch_size=64,
+        shuffle=False,  # for feature extraction
+    )
     test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False)
 
-    return train_loader, test_loader
+    return train_loader, train_eval_loader, test_loader
 
 
 # FUNCTION 4
@@ -221,6 +250,7 @@ def extract_features(model, loader):
     features = []
     labels = []
 
+    model.eval()  # use stored statistics (BatchNorm)``
     with torch.no_grad():
         for images, targets in loader:
             # move to GPU
@@ -247,7 +277,7 @@ def extract_features(model, loader):
 
 # %%
 # load data
-train_loader, test_loader = load_medmnist()
+train_loader, train_eval_loader, test_loader = load_medmnist()
 print("BreastMNIST size = ", len(train_loader.dataset))
 print("Train batches = ", len(train_loader))
 
@@ -258,7 +288,7 @@ cnn = train_cnn(cnn, train_loader, 15)
 cnn_features_model = nn.Sequential(
     cnn.features
 )  # remove classifiers, preserve features
-X_train_cnn, y_train = extract_features(cnn_features_model, train_loader)
+X_train_cnn, y_train = extract_features(cnn_features_model, train_eval_loader)
 X_test_cnn, y_test = extract_features(cnn_features_model, test_loader)
 print("Custom CNN feature shape = ", X_train_cnn.shape)
 
@@ -290,7 +320,12 @@ resnet = train_resnet(resnet, train_loader, 15)
 resnet_features_model = nn.Sequential(
     *list(resnet.children())[:-1]
 )  # remove classifiers, preserve features to extract them
-X_train_resnet, _ = extract_features(resnet_features_model, train_loader)
+X_train_resnet, y_train_resnet = extract_features(
+    resnet_features_model, train_eval_loader
+)
+assert (y_train == y_train_resnet).all(), (
+    "Label order mismatch between CNN and ResNet features"
+)
 X_test_resnet, _ = extract_features(resnet_features_model, test_loader)
 print("ResNet18 feature shape = ", X_train_resnet.shape)
 
