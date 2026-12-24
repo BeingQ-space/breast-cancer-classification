@@ -40,7 +40,7 @@ dev = [
 
 [tool.uv]
 # only resolve package versions published at least two weeks before this date
-exclude-newer = "2026-12-10T00:00:00Z"
+exclude-newer = "14 days"
 
 [tool.ruff]
 line-length = 88
