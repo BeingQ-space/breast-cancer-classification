@@ -9,6 +9,10 @@ updates:
     groups:
       python-packages:
         patterns: ["*"] # one pull request per week instead of one per package
+    ignore:
+      # torch and torchvision must be upgraded together, and may change results: done by hand
+      - dependency-name: "torch"
+      - dependency-name: "torchvision"
 
   - package-ecosystem: "github-actions"
     directory: "/"
