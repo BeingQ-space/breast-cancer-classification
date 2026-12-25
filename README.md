@@ -156,7 +156,7 @@ Because the notebooks are the source of the pipeline, edit them rather than the 
 uv run pre-commit install
 ```
 
-Changes go through pull requests, and each pull request runs the following checks on GitHub Actions:
+Pull requests and pushes to main run the following checks on GitHub Actions (the Windows run happens on pull requests only):
 - linting, formatting, and repository checks,
 - unit tests with a coverage report,
 - both notebooks end to end (with 1 training epoch) on Windows and Linux, plus a check that the Wisconsin results do not drop,
