@@ -13,17 +13,24 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     accuracy_score,
-    auc,
+    average_precision_score,
     classification_report,
     f1_score,
+    precision_recall_curve,
     precision_score,
     recall_score,
+    roc_auc_score,
     roc_curve,
 )
 from sklearn.preprocessing import StandardScaler
 
+# label values in both datasets (Wisconsin and BreastMNIST)
+MALIGNANT = 0
+BENIGN = 1
+LABEL_NAMES = ["malignant", "benign"]
 
-# TOTAL FUNCTIONS DEFINED: 8
+
+# TOTAL FUNCTIONS DEFINED: 10
 # FUNCTION 1
 def plot_pca(X, y, title):
     """Performs Principal Component Analysis (PCA) and plots it in 2D."""
@@ -44,37 +51,72 @@ def plot_pca(X, y, title):
 
 
 # FUNCTION 2
+def malignant_scores(model, X):
+    """
+    Returns one score per sample where a higher score means more likely malignant.
+    Uses probabilities when the model has them, otherwise its decision function.
+    """
+
+    classes = list(model.classes_)
+    if hasattr(model, "predict_proba"):
+        return model.predict_proba(X)[:, classes.index(MALIGNANT)]
+    if hasattr(model, "decision_function"):
+        # decision_function is positive for classes_[1]
+        scores = model.decision_function(X)
+        return scores if classes[1] == MALIGNANT else -scores
+    raise TypeError(f"{type(model).__name__} has no predict_proba or decision_function")
+
+
+# FUNCTION 3
 def plot_roc(model, X, y, title):
     """
-    Generates Receiver Operating Characteristic (ROC) curve.
-    Supports models using either probability outputs or decision functions.
+    Generates Receiver Operating Characteristic (ROC) curve, with malignant as the
+    positive class. Supports models using either probability outputs or decision
+    functions.
     """
 
-    # check for probability support
-    if hasattr(model, "predict_proba"):
-        y_score = model.predict_proba(X)[:, 1]
-    elif hasattr(model, "decision_function"):
-        y_score = model.decision_function(X)
-    else:
-        print("ROC unsupported for this model.")
-        return
-
     # compute the curve
-    fpr, tpr, _ = roc_curve(y, y_score)
-    roc_auc = auc(fpr, tpr)
+    y_score = malignant_scores(model, X)
+    fpr, tpr, _ = roc_curve(y, y_score, pos_label=MALIGNANT)
+    roc_auc = roc_auc_score(y == MALIGNANT, y_score)
 
     # plot
     plt.figure(figsize=(6, 5))
     plt.plot(fpr, tpr, label=f"AUC = {roc_auc:.3f}")
     plt.plot([0, 1], [0, 1], "--", color="gray")
     plt.title(title)
-    plt.xlabel("False Positive Rate")
-    plt.ylabel("True Positive Rate")
+    plt.xlabel("False Positive Rate (1 - specificity)")
+    plt.ylabel("True Positive Rate (recall)")
     plt.legend()
     plt.show()
 
 
-# FUNCTION 3
+# FUNCTION 4
+def plot_precision_recall(model, X, y, title):
+    """
+    Generates the precision-recall curve for the malignant class.
+    The dashed line is the share of malignant cases (what random guessing achieves).
+    """
+
+    # compute the curve
+    y_score = malignant_scores(model, X)
+    precision, recall, _ = precision_recall_curve(y, y_score, pos_label=MALIGNANT)
+    pr_auc = average_precision_score(y == MALIGNANT, y_score)
+    prevalence = float(np.mean(y == MALIGNANT))
+
+    # plot
+    plt.figure(figsize=(6, 5))
+    plt.plot(recall, precision, label=f"PR-AUC = {pr_auc:.3f}")
+    plt.plot([0, 1], [prevalence, prevalence], "--", color="gray")
+    plt.title(title)
+    plt.xlabel("Recall")
+    plt.ylabel("Precision")
+    plt.ylim(0, 1.05)
+    plt.legend()
+    plt.show()
+
+
+# FUNCTION 5
 def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     """Trains and evaluates the loaded model on a provided dataset."""
 
@@ -87,11 +129,15 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     # generate predictions
     y_pred = model.predict(X_test)
 
-    # compute scores
+    # compute scores (malignant is the positive class)
     acc = accuracy_score(y_test, y_pred)
-    prec = precision_score(y_test, y_pred, average="binary")
-    rec = recall_score(y_test, y_pred, average="binary")
-    f1 = f1_score(y_test, y_pred, average="binary")
+    prec = precision_score(y_test, y_pred, pos_label=MALIGNANT, zero_division=0)
+    rec = recall_score(y_test, y_pred, pos_label=MALIGNANT)  # sensitivity
+    spec = recall_score(y_test, y_pred, pos_label=BENIGN)  # specificity
+    f1 = f1_score(y_test, y_pred, pos_label=MALIGNANT, zero_division=0)
+    y_score = malignant_scores(model, X_test)
+    roc_auc = roc_auc_score(y_test == MALIGNANT, y_score)
+    pr_auc = average_precision_score(y_test == MALIGNANT, y_score)
 
     # print results
     ## model name
@@ -102,19 +148,24 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     print(f"(Training Time = {train_time:.3f}s)")
 
     ## general results
-    print("\n### Scores ###")
-    print(f"Accuracy  = {acc:.4f}")
-    print(f"Precision = {prec:.4f}")
-    print(f"Recall    = {rec:.4f}")
-    print(f"F1        = {f1:.4f}")
+    print("\n### Scores (malignant = positive class) ###")
+    print(f"Accuracy    = {acc:.4f}")
+    print(f"Precision   = {prec:.4f}")
+    print(f"Recall      = {rec:.4f}")
+    print(f"Specificity = {spec:.4f}")
+    print(f"F1          = {f1:.4f}")
+    print(f"ROC-AUC     = {roc_auc:.4f}")
+    print(f"PR-AUC      = {pr_auc:.4f}")
 
     ## classification report
     print("\n### Classification Report ###")
-    print(classification_report(y_test, y_pred))
+    print(classification_report(y_test, y_pred, target_names=LABEL_NAMES))
 
     ## confusion matrix + its plot
     print("\n### Confusion Matrix ###")
-    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    ConfusionMatrixDisplay.from_predictions(
+        y_test, y_pred, labels=[MALIGNANT, BENIGN], display_labels=LABEL_NAMES
+    )
     plt.title(f"CM - {model_name}")
     plt.show()
 
@@ -126,6 +177,10 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     print("\n### Receiver Operating Characteristic (ROC) Curve ###")
     plot_roc(model, X_test, y_test, model_name)
 
+    ## precision-recall curve
+    print("\n### Precision-Recall Curve ###")
+    plot_precision_recall(model, X_test, y_test, model_name)
+
     return {
         "Model": model_name,
         "ModelKey": model_name.split(" USING ")[0],
@@ -133,14 +188,17 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
         "Accuracy": acc,
         "Precision": prec,
         "Recall": rec,
+        "Specificity": spec,
         "F1": f1,
+        "ROC-AUC": roc_auc,
+        "PR-AUC": pr_auc,
         "Train Time": train_time,
         "X_train": X_train,
         "X_test": X_test,
     }
 
 
-# FUNCTION 4
+# FUNCTION 6
 def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
     """
     Evaluates multiple models on a provided dataset and displays the results in a table.
@@ -180,7 +238,7 @@ def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
     return pd.DataFrame(results)
 
 
-# FUNCTION 5
+# FUNCTION 7
 def display_results(df):
     """
     Formats and displays evaluation results as a table.
@@ -195,7 +253,16 @@ def display_results(df):
     )
 
     # round values
-    numeric_cols = ["Accuracy", "Precision", "Recall", "F1", "Train Time"]
+    numeric_cols = [
+        "Accuracy",
+        "Precision",
+        "Recall",
+        "Specificity",
+        "F1",
+        "ROC-AUC",
+        "PR-AUC",
+        "Train Time",
+    ]
     df_clean[numeric_cols] = df_clean[numeric_cols].round(4)
 
     # indicate the best model using arrows
@@ -205,7 +272,7 @@ def display_results(df):
     display(df_clean)
 
 
-# FUNCTION 6
+# FUNCTION 8
 def plot_feature_contribution(
     best_model, best_model_key, feature_names, X_test, y_test
 ):
@@ -255,7 +322,7 @@ def plot_feature_contribution(
     plt.show()
 
 
-# FUNCTION 7
+# FUNCTION 9
 def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     """
     Computes and plots SHAP analysis on the best (deep neural network) model.
@@ -268,7 +335,7 @@ def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     shap.summary_plot(shap_values, sample, show=True)
 
 
-# FUNCTION 8
+# FUNCTION 10
 def best_evaluate_select(
     models,
     X_train_w,
