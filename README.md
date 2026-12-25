@@ -157,8 +157,7 @@ uv run pre-commit install
 Changes go through pull requests, and each pull request runs the following checks on GitHub Actions:
 - linting, formatting, and repository checks,
 - unit tests with a coverage report,
-- both notebooks end to end (with 1 training epoch) on MacOS, Windows, and Linux, plus a check that the Wisconsin results do not drop,
-- the generated scripts on Linux,
+- both notebooks end to end (with 1 training epoch) on Windows and Linux, plus a check that the Wisconsin results do not drop,
 - a vulnerability scan of every locked package.
 
 
