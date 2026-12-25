@@ -220,16 +220,7 @@ jobs:
         run: |
           uv export --format requirements-txt --no-hashes --no-emit-project --all-groups -o audit-requirements.txt
           # Reviewed exceptions (2026-12-24); remove each once a fixed version is adopted:
-          #   PYSEC-2025-194 (torch, CVE-2025-3000): memory corruption in torch.jit.script on the local host.
-          #     The project never calls torch.jit.script. Upgrade torch (fix: 2.13.0) in a separate change.
           #   CVE-2026-137940 (pillow): crash in ImageMath division on a crafted TIFF; no fixed release yet.
           #     The project never uses ImageMath or opens TIFF files.
-          #   PYSEC-2026-3447 and GHSA-xmj3-9gf7-h52w (setuptools): MANIFEST.in exclusions in source
-          #     distributions on macOS, and legacy wheel-as-egg installs on Windows. setuptools is only here
-          #     because torch 2.11.0 requires setuptools<82; the project builds with hatchling and uses neither
-          #     feature. Fixed versions (83.0.0, 84.1.0) arrive with the torch upgrade.
           uv run --only-group dev pip-audit -r audit-requirements.txt --no-deps --disable-pip --progress-spinner off \
-            --ignore-vuln PYSEC-2025-194 \
-            --ignore-vuln CVE-2026-137940 \
-            --ignore-vuln PYSEC-2026-3447 \
-            --ignore-vuln GHSA-xmj3-9gf7-h52w
+            --ignore-vuln CVE-2026-137940

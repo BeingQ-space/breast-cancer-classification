@@ -50,7 +50,7 @@ Results from the latest run on each test set (seed 42):
 | Support Vector Machine | Wisconsin | 0.9825 | 0.9861 | 0.9861 | 0.9861 | 41 of 42 |
 | Random Forest | Wisconsin | 0.9561 | 0.9589 | 0.9722 | 0.9655 | 39 of 42 |
 | Logistic Regression | ResNet18 | 0.8782 | 0.9279 | 0.9035 | 0.9156 | 34 of 42 |
-| Logistic Regression | Custom CNN | 0.7885 | 0.8045 | 0.9386 | 0.8664 | 16 of 42 |
+| Logistic Regression | Custom CNN | 0.7821 | 0.7985 | 0.9386 | 0.8629 | 15 of 42 |
 
 Some notes on the above table:
 - Benign is label 1 in both datasets, so precision, recall, and F1 are measured on the benign class. The last column shows how many of the 42 malignant cases in each test set were classified correctly, derived from the reported scores.
@@ -168,7 +168,6 @@ Changes go through pull requests, and each pull request runs the following check
 - The Custom CNN underfits. Class weights, batch normalization, or more epochs could help.
 - BreastMNIST is also available at 64, 128, and 224 pixels, which should give the image models more to work with.
 - The CNN classification heads could be evaluated directly, and Grad-CAM could show which image regions the models focus on.
-- PyTorch 2.11.0 has a known security advisory (CVE-2025-3000) in torch.jit.script, which this project does not use. Upgrading to 2.13.0 or newer is planned and will also allow newer versions of setuptools.
 
 
 # Disclaimer
