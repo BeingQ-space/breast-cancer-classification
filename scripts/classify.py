@@ -11,6 +11,7 @@
 # %% tags=["imports"]
 # Import
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,14 @@ ROOT = next(
 DATABASE_DIR = ROOT / "database"
 RESULTS_DIR = ROOT / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
+
+
+# show warnings without their file path (keeps local folder names out of the outputs)
+def _short_warning(message, category, *args, **kwargs):
+    return f"{category.__name__}: {message}\n"
+
+
+warnings.formatwarning = _short_warning
 
 # %% [markdown]
 # ### 2. Load & Describe Dataset
