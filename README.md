@@ -19,7 +19,7 @@ The two datasets come from different patients and different kinds of tests, so t
 780 grayscale breast ultrasound images at 28 x 28 pixels, part of the MedMNIST v2 collection.
 
 - Labels: 0 = malignant, 1 = normal or benign
-- Splits: 546 train, 78 validation, 156 test (planned future work)
+- Splits: 546 train, 78 validation (used to choose the image features and threshold), 156 test
 - Downloaded automatically by the medmnist package on the first run
 
 
@@ -30,31 +30,33 @@ The project runs in two stages.
 
 - trains a Custom CNN (3 convolutional layers) from scratch on the BreastMNIST training images,
 - fine-tunes a ResNet18 pretrained on ImageNet, adapted for 28 x 28 grayscale input, with only the first convolutional layer, the last residual block, and the classifier head left trainable,
-- removes the classifier heads and uses both networks to extract feature vectors (64 values per image for the Custom CNN, 512 for ResNet18),
+- removes the classifier heads and uses both networks to extract feature vectors for the training, validation, and test images (64 values per image for the Custom CNN, 512 for ResNet18),
 - saves the features to the database folder and the trained models to the models folder.
 
 **Stage 2:** Classification (`classify`)
 
 - trains Logistic Regression, Random Forest, and a Support Vector Machine on the Wisconsin data (features are scaled for Logistic Regression and SVM),
-- selects the best model by F1 score on the malignant class,
-- trains the same type of model on the Custom CNN and ResNet18 features and compares the results,
+- chooses the best model and its decision threshold with cross-validation on the training data, aiming to catch as many malignant cases as possible while keeping specificity at or above 0.80,
+- trains the same type of model on the Custom CNN and ResNet18 features and chooses between them on the validation split,
+- evaluates every model once on the test sets,
 - produces scores, confusion matrices, PCA plots, ROC and precision-recall curves, feature contribution plots, and a SHAP plot for the best image pipeline.
 
 
 # Results
-Results from the latest run on each test set (seed 42):
+Results on each test set (seed 42). Each model uses its own decision threshold, and the selected models were chosen without the test sets:
 
-| Model | Features | Accuracy | Precision | Recall | Specificity | F1 | ROC-AUC | PR-AUC | Malignant cases caught |
-|---|---|---|---|---|---|---|---|---|---|
-| Logistic Regression | Wisconsin | 0.9825 | 0.9762 | 0.9762 | 0.9861 | 0.9762 | 0.9954 | 0.9940 | 41 of 42 |
-| Support Vector Machine | Wisconsin | 0.9825 | 0.9762 | 0.9762 | 0.9861 | 0.9762 | 0.9950 | 0.9932 | 41 of 42 |
-| Random Forest | Wisconsin | 0.9561 | 0.9512 | 0.9286 | 0.9722 | 0.9398 | 0.9931 | 0.9893 | 39 of 42 |
-| Logistic Regression | ResNet18 | 0.8782 | 0.7556 | 0.8095 | 0.9035 | 0.7816 | 0.8949 | 0.7798 | 34 of 42 |
-| Logistic Regression | Custom CNN | 0.7821 | 0.6818 | 0.3571 | 0.9386 | 0.4688 | 0.7886 | 0.6120 | 15 of 42 |
+| Model | Features | Threshold | Accuracy | Precision | Recall | Specificity | F1 | ROC-AUC | PR-AUC | Malignant cases caught |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Logistic Regression (selected) | Wisconsin | 0.1692 | 0.9386 | 0.8723 | 0.9762 | 0.9167 | 0.9213 | 0.9954 | 0.9940 | 41 of 42 |
+| Support Vector Machine | Wisconsin | -0.6782 | 0.8860 | 0.7636 | 1.0000 | 0.8194 | 0.8660 | 0.9950 | 0.9932 | 42 of 42 |
+| Random Forest | Wisconsin | 0.4200 | 0.9474 | 0.9286 | 0.9286 | 0.9583 | 0.9286 | 0.9931 | 0.9893 | 39 of 42 |
+| Logistic Regression (selected) | ResNet18 | 0.2847 | 0.8654 | 0.7143 | 0.8333 | 0.8772 | 0.7692 | 0.8949 | 0.7798 | 35 of 42 |
+| Logistic Regression | Custom CNN | 0.4316 | 0.8013 | 0.6774 | 0.5000 | 0.9123 | 0.5753 | 0.7886 | 0.6120 | 21 of 42 |
 
 Some notes on the above table:
-- Malignant is the positive class, so precision, recall, and F1 describe malignant cases, and specificity is the share of benign cases correctly cleared. ROC-AUC and PR-AUC summarize performance across all decision thresholds, while the other columns use the default threshold of 0.5.
-- Logistic Regression and SVM tie on every metric at the default threshold, and their ROC-AUC and PR-AUC differ by less than 0.001. Logistic Regression is selected only because it comes first in the sorted results.
+- Malignant is the positive class, so precision, recall, and F1 describe malignant cases, and specificity is the share of benign cases correctly cleared. ROC-AUC and PR-AUC summarize performance across all thresholds.
+- Each threshold is the most specific one that keeps specificity at or above 0.80 on the selection data and recall within one malignant case of the best possible. The SVM's threshold is on its decision score rather than a probability.
+- Models are chosen with 5-fold cross-validation on the Wisconsin training split and on the BreastMNIST validation split. The three Wisconsin models are within fold-to-fold variation of each other, so the simplest, Logistic Regression, is selected. ResNet18 features are clearly ahead of the Custom CNN features on the validation split.
 - ResNet18 features catch far more malignant cases than the Custom CNN features. The Custom CNN stayed at the majority-class accuracy during training, which suggests it underfits.
 
 
@@ -162,7 +164,7 @@ Changes go through pull requests, and each pull request runs the following check
 
 
 # Limitations and Future Work
-- The best model is selected using the test set. Model selection should move to the validation split or cross-validation.
+- The validation split has only 78 images, so the image thresholds and validation scores are uncertain. Results over several random seeds would show how much they vary.
 - The Custom CNN underfits. Class weights, batch normalization, or more epochs could help.
 - BreastMNIST is also available at 64, 128, and 224 pixels, which should give the image models more to work with.
 - The CNN classification heads could be evaluated directly, and Grad-CAM could show which image regions the models focus on.

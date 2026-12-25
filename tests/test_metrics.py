@@ -14,8 +14,9 @@ METRICS = ROOT / "results" / "metrics.json"
 WISCONSIN_LR = "Logistic Regression USING WISCONSIN FEATURES"
 
 # the Wisconsin results are deterministic, so they must not fall below these
-# (malignant is the positive class: recall = malignant cases caught)
-BASELINE = {"Accuracy": 0.9825, "Recall": 0.9762, "Specificity": 0.9861}
+# (malignant is the positive class, scores at the cross-validated threshold)
+BASELINE = {"Accuracy": 0.9386, "Recall": 0.9762, "Specificity": 0.9167}
+SCORES = ["Accuracy", "Precision", "Recall", "Specificity", "F1", "ROC-AUC", "PR-AUC"]
 
 
 @pytest.fixture(scope="module")
@@ -34,7 +35,16 @@ def test_wisconsin_logistic_regression_meets_baseline(metrics, name):
     assert metrics[WISCONSIN_LR][name] >= BASELINE[name]
 
 
+def test_one_selected_model_per_dataset(metrics):
+    selected_w = [n for n, m in metrics.items() if "WISCONSIN" in n and m["Selected"]]
+    selected_dnn = [
+        n for n, m in metrics.items() if "WISCONSIN" not in n and m["Selected"]
+    ]
+    assert len(selected_w) == 1
+    assert len(selected_dnn) == 1
+
+
 def test_all_scores_are_valid_probabilities(metrics):
     for scores in metrics.values():
-        for value in scores.values():
-            assert 0.0 <= value <= 1.0
+        for name in SCORES:
+            assert 0.0 <= scores[name] <= 1.0

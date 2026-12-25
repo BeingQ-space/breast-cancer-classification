@@ -22,6 +22,8 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
+from sklearn.model_selection import StratifiedKFold
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 # label values in both datasets (Wisconsin and BreastMNIST)
@@ -29,8 +31,17 @@ MALIGNANT = 0
 BENIGN = 1
 LABEL_NAMES = ["malignant", "benign"]
 
+# simplest first: used to break ties between models that are not clearly different
+SIMPLICITY_ORDER = [
+    "Logistic Regression",
+    "Support Vector Machine",
+    "Random Forest",
+    "CustomCNN",
+    "ResNet18",
+]
 
-# TOTAL FUNCTIONS DEFINED: 10
+
+# TOTAL FUNCTIONS DEFINED: 18
 # FUNCTION 1
 def plot_pca(X, y, title):
     """Performs Principal Component Analysis (PCA) and plots it in 2D."""
@@ -68,6 +79,32 @@ def malignant_scores(model, X):
 
 
 # FUNCTION 3
+def predict_at_threshold(scores, threshold):
+    """Calls a case malignant when its malignant score is at or above the threshold."""
+
+    return np.where(np.asarray(scores) >= threshold, MALIGNANT, BENIGN)
+
+
+# FUNCTION 4
+def threshold_for_specificity(y, scores, min_specificity, recall_tolerance=1):
+    """
+    Returns a decision threshold whose specificity is at least min_specificity.
+    It aims for the highest recall, but gives up to recall_tolerance malignant cases
+    of recall for a more specific threshold: among the thresholds within that many
+    cases of the best recall, the most specific one wins (0 = always highest recall).
+    """
+
+    fpr, tpr, thresholds = roc_curve(y == MALIGNANT, scores, drop_intermediate=False)
+    feasible = (1 - fpr) >= min_specificity - 1e-12
+    fpr, tpr, thresholds = fpr[feasible], tpr[feasible], thresholds[feasible]
+    n_malignant = int(np.sum(y == MALIGNANT))
+    good_enough = tpr >= tpr.max() - recall_tolerance / n_malignant - 1e-12
+    # among good-enough points: most specific first, then highest recall
+    best = np.lexsort((-tpr[good_enough], fpr[good_enough]))[0]
+    return float(thresholds[good_enough][best])
+
+
+# FUNCTION 5
 def plot_roc(model, X, y, title):
     """
     Generates Receiver Operating Characteristic (ROC) curve, with malignant as the
@@ -91,7 +128,7 @@ def plot_roc(model, X, y, title):
     plt.show()
 
 
-# FUNCTION 4
+# FUNCTION 6
 def plot_precision_recall(model, X, y, title):
     """
     Generates the precision-recall curve for the malignant class.
@@ -116,9 +153,13 @@ def plot_precision_recall(model, X, y, title):
     plt.show()
 
 
-# FUNCTION 5
-def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
-    """Trains and evaluates the loaded model on a provided dataset."""
+# FUNCTION 7
+def evaluate_model(model_name, model, X_train, X_test, y_train, y_test, threshold=None):
+    """
+    Trains and evaluates the loaded model on a provided dataset.
+    With a threshold, cases scoring at or above it are called malignant;
+    without one, the model's default prediction (0.5 probability) is used.
+    """
 
     # train model and time it
     start = time.time()
@@ -127,7 +168,11 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     train_time = end - start
 
     # generate predictions
-    y_pred = model.predict(X_test)
+    y_score = malignant_scores(model, X_test)
+    if threshold is None:
+        y_pred = model.predict(X_test)
+    else:
+        y_pred = predict_at_threshold(y_score, threshold)
 
     # compute scores (malignant is the positive class)
     acc = accuracy_score(y_test, y_pred)
@@ -135,7 +180,6 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     rec = recall_score(y_test, y_pred, pos_label=MALIGNANT)  # sensitivity
     spec = recall_score(y_test, y_pred, pos_label=BENIGN)  # specificity
     f1 = f1_score(y_test, y_pred, pos_label=MALIGNANT, zero_division=0)
-    y_score = malignant_scores(model, X_test)
     roc_auc = roc_auc_score(y_test == MALIGNANT, y_score)
     pr_auc = average_precision_score(y_test == MALIGNANT, y_score)
 
@@ -146,6 +190,8 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
 
     ## training time
     print(f"(Training Time = {train_time:.3f}s)")
+    if threshold is not None:
+        print(f"(Decision threshold = {threshold:.4f})")
 
     ## general results
     print("\n### Scores (malignant = positive class) ###")
@@ -159,7 +205,9 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
 
     ## classification report
     print("\n### Classification Report ###")
-    print(classification_report(y_test, y_pred, target_names=LABEL_NAMES))
+    print(
+        classification_report(y_test, y_pred, target_names=LABEL_NAMES, zero_division=0)
+    )
 
     ## confusion matrix + its plot
     print("\n### Confusion Matrix ###")
@@ -185,6 +233,7 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
         "Model": model_name,
         "ModelKey": model_name.split(" USING ")[0],
         "ModelObj": model,
+        "Threshold": np.nan if threshold is None else threshold,
         "Accuracy": acc,
         "Precision": prec,
         "Recall": rec,
@@ -198,12 +247,17 @@ def evaluate_model(model_name, model, X_train, X_test, y_train, y_test):
     }
 
 
-# FUNCTION 6
-def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
+# FUNCTION 8
+def create_df_result(
+    dataset_name, models, X_train, X_test, y_train, y_test, thresholds=None
+):
     """
     Evaluates multiple models on a provided dataset and displays the results in a table.
-    Applies feature scaling when required.
+    Applies feature scaling when required. thresholds maps model names to their
+    decision thresholds (models without one use the default prediction).
     """
+
+    thresholds = thresholds or {}
 
     # (preprocess) feature scaling (to transform numerical features into common, comparable range)
     # used for Logistic Regression & SVM
@@ -232,28 +286,31 @@ def create_df_result(dataset_name, models, X_train, X_test, y_train, y_test):
                 X_te,
                 y_train,
                 y_test,
+                threshold=thresholds.get(model_name),
             )
         )
 
     return pd.DataFrame(results)
 
 
-# FUNCTION 7
-def display_results(df):
+# FUNCTION 9
+def display_results(df, selected=None):
     """
     Formats and displays evaluation results as a table.
-    Removes unrequired columns, sorts by F1 score, and rounds values.
+    Removes unrequired columns, sorts by recall, rounds values, and marks the
+    selected model (chosen without the test set) with arrows.
     """
 
     # remove unrequired columns + sort
     df_clean = (
-        df.drop(columns=["ModelObj", "X_train", "X_test"])
-        .sort_values(by="F1", ascending=False)
+        df.drop(columns=["ModelObj", "X_train", "X_test"], errors="ignore")
+        .sort_values(by="Recall", ascending=False)
         .copy()
     )
 
     # round values
     numeric_cols = [
+        "Threshold",
         "Accuracy",
         "Precision",
         "Recall",
@@ -263,16 +320,28 @@ def display_results(df):
         "PR-AUC",
         "Train Time",
     ]
-    df_clean[numeric_cols] = df_clean[numeric_cols].round(4)
+    numeric_cols = [c for c in numeric_cols if c in df_clean.columns]
+    df_clean[numeric_cols] = df_clean[numeric_cols].astype(float).round(4)
 
-    # indicate the best model using arrows
-    best_idx = df_clean["F1"].idxmax()
-    df_clean.loc[best_idx, "Model"] = "-> " + df_clean.loc[best_idx, "Model"] + " <-"
+    # indicate the selected model using arrows
+    if selected is not None:
+        mask = df_clean["Model"] == selected
+        df_clean.loc[mask, "Model"] = "-> " + df_clean.loc[mask, "Model"] + " <-"
 
     display(df_clean)
 
 
-# FUNCTION 8
+# FUNCTION 10
+def display_selection(table):
+    """Displays a model selection table (cross-validation or validation results)."""
+
+    df_clean = table.copy()
+    numeric_cols = df_clean.select_dtypes(include="number").columns
+    df_clean[numeric_cols] = df_clean[numeric_cols].round(4)
+    display(df_clean)
+
+
+# FUNCTION 11
 def plot_feature_contribution(
     best_model, best_model_key, feature_names, X_test, y_test
 ):
@@ -322,7 +391,7 @@ def plot_feature_contribution(
     plt.show()
 
 
-# FUNCTION 9
+# FUNCTION 12
 def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     """
     Computes and plots SHAP analysis on the best (deep neural network) model.
@@ -335,123 +404,309 @@ def plot_shap_feature_contribution(best_dnn, X_train, X_test):
     shap.summary_plot(shap_values, sample, show=True)
 
 
-# FUNCTION 10
+# FUNCTION 13
+def cross_validate(
+    model, X, y, min_specificity, n_folds=5, seed=42, scale=True, recall_tolerance=1
+):
+    """
+    Cross-validates one model on training data only.
+    Every case gets an out-of-fold malignant score (the scaler is fitted inside each
+    fold), the threshold is chosen from those scores, and recall and specificity at
+    that threshold are reported per fold.
+    """
+
+    folds = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    scores = np.zeros(len(y))
+    fold_of = np.zeros(len(y), dtype=int)
+    for k, (tr, va) in enumerate(folds.split(X, y)):
+        estimator = (
+            make_pipeline(StandardScaler(), clone(model)) if scale else clone(model)
+        )
+        estimator.fit(X[tr], y[tr])
+        scores[va] = malignant_scores(estimator, X[va])
+        fold_of[va] = k
+
+    threshold = threshold_for_specificity(y, scores, min_specificity, recall_tolerance)
+    y_pred = predict_at_threshold(scores, threshold)
+    fold_recall = [
+        recall_score(y[fold_of == k], y_pred[fold_of == k], pos_label=MALIGNANT)
+        for k in range(n_folds)
+    ]
+    fold_specificity = [
+        recall_score(y[fold_of == k], y_pred[fold_of == k], pos_label=BENIGN)
+        for k in range(n_folds)
+    ]
+
+    return {
+        "Threshold": threshold,
+        "Recall": float(np.mean(fold_recall)),
+        "Recall SD": float(np.std(fold_recall, ddof=1)),
+        "Specificity": float(np.mean(fold_specificity)),
+        "Specificity SD": float(np.std(fold_specificity, ddof=1)),
+        "ROC-AUC": roc_auc_score(y == MALIGNANT, scores),
+        "PR-AUC": average_precision_score(y == MALIGNANT, scores),
+        "Fold Recall": [round(r, 4) for r in fold_recall],
+    }
+
+
+# FUNCTION 14
+def stratified_bootstrap_indices(y, n_boot=1000, seed=42):
+    """
+    Resamples cases with replacement, separately within each class, so every
+    resample keeps the original number of malignant and benign cases.
+    """
+
+    rng = np.random.default_rng(seed)
+    groups = [np.flatnonzero(y == label) for label in (MALIGNANT, BENIGN)]
+    return [
+        np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
+        for _ in range(n_boot)
+    ]
+
+
+# FUNCTION 15
+def choose_simplest_within_noise(samples, order=SIMPLICITY_ORDER):
+    """
+    Picks a model from paired recall samples (per fold, or per bootstrap resample).
+    The model with the highest mean recall is the leader; any model whose paired
+    difference from the leader is no larger than that difference's standard
+    deviation counts as tied, and the simplest tied model is chosen.
+    """
+
+    means = {name: float(np.mean(values)) for name, values in samples.items()}
+    leader = max(means, key=means.get)
+    tied = []
+    for name, values in samples.items():
+        diff = np.asarray(samples[leader]) - np.asarray(values)
+        spread = float(np.std(diff, ddof=1)) if len(diff) > 1 else 0.0
+        if float(np.mean(diff)) <= spread:
+            tied.append(name)
+    chosen = min(tied, key=order.index)
+
+    return {"chosen": chosen, "leader": leader, "tied": sorted(tied, key=order.index)}
+
+
+# FUNCTION 16
+def select_wisconsin_model(
+    models, X, y, min_specificity, n_folds=5, seed=42, recall_tolerance=1
+):
+    """
+    Chooses the classical model with cross-validation on the training split:
+    best recall at its threshold (specificity >= min_specificity), with ties going
+    to the simplest model.
+    """
+
+    rows = []
+    for name, model in models.items():
+        result = cross_validate(
+            model,
+            X,
+            y,
+            min_specificity,
+            n_folds=n_folds,
+            seed=seed,
+            scale=name != "Random Forest",
+            recall_tolerance=recall_tolerance,
+        )
+        rows.append({"Model": name, **result})
+    table = pd.DataFrame(rows)
+    choice = choose_simplest_within_noise(
+        dict(zip(table["Model"], table["Fold Recall"], strict=True))
+    )
+    table["Selected"] = table["Model"] == choice["chosen"]
+
+    return table, choice
+
+
+# FUNCTION 17
+def select_image_features(
+    model,
+    features,
+    y_train,
+    y_val,
+    min_specificity,
+    n_boot=1000,
+    seed=42,
+    scale=True,
+    recall_tolerance=1,
+):
+    """
+    Chooses between image feature sets on the validation split (images the networks
+    never trained on). features maps a name to (X_train, X_val). The model is trained
+    on the training features, its threshold is set on the validation features, and
+    stratified bootstrap resamples of the validation set measure the uncertainty.
+    """
+
+    indices = stratified_bootstrap_indices(y_val, n_boot=n_boot, seed=seed)
+    rows, samples = [], {}
+    for name, (X_train, X_val) in features.items():
+        estimator = (
+            make_pipeline(StandardScaler(), clone(model)) if scale else clone(model)
+        )
+        estimator.fit(X_train, y_train)
+        scores = malignant_scores(estimator, X_val)
+        threshold = threshold_for_specificity(
+            y_val, scores, min_specificity, recall_tolerance
+        )
+        y_pred = predict_at_threshold(scores, threshold)
+        boot = [recall_score(y_val[i], y_pred[i], pos_label=MALIGNANT) for i in indices]
+        samples[name] = boot
+        rows.append(
+            {
+                "Model": name,
+                "Threshold": threshold,
+                "Recall": recall_score(y_val, y_pred, pos_label=MALIGNANT),
+                "Recall 95% low": float(np.percentile(boot, 2.5)),
+                "Recall 95% high": float(np.percentile(boot, 97.5)),
+                "Specificity": recall_score(y_val, y_pred, pos_label=BENIGN),
+                "ROC-AUC": roc_auc_score(y_val == MALIGNANT, scores),
+                "PR-AUC": average_precision_score(y_val == MALIGNANT, scores),
+            }
+        )
+    table = pd.DataFrame(rows)
+    choice = choose_simplest_within_noise(samples)
+    table["Selected"] = table["Model"] == choice["chosen"]
+
+    return table, choice
+
+
+# FUNCTION 18
 def best_evaluate_select(
     models,
     X_train_w,
-    X_train_cnn,
-    X_train_resnet,
     X_test_w,
-    X_test_cnn,
-    X_test_resnet,
     y_train_w,
-    y_train_dnn,
     y_test_w,
+    X_train_cnn,
+    X_val_cnn,
+    X_test_cnn,
+    X_train_resnet,
+    X_val_resnet,
+    X_test_resnet,
+    y_train_dnn,
+    y_val_dnn,
     y_test_dnn,
     feature_names,
+    min_specificity=0.80,
+    n_folds=5,
+    seed=42,
+    recall_tolerance=1,
 ):
     """
-    Finds the best classical model using Wisconsin dataset, and
-    re-evaluates that model using precomputed CustomCNN and ResNet18 features.
+    Chooses the classical model on the Wisconsin training split (cross-validation)
+    and the image features on the BreastMNIST validation split. Each model gets the
+    most specific threshold with specificity >= min_specificity and recall within
+    recall_tolerance malignant cases of the best possible. The test sets are used
+    only once, for the final scores of every model at its chosen threshold.
     """
 
-    print(
-        "\n---------------------------------------------------------------------------------"
-    )
-    print(
-        "CURRENT TASK: Finding the best performing classical model for Wisconsin dataset..."
-    )
-    print(
-        "---------------------------------------------------------------------------------"
-    )
+    line = "-" * 100
 
-    # Get model evaluation results (using Wisconsin features)
-    print("\nNow using Wisconsin features...")
-    df_results_1 = create_df_result(
-        "WISCONSIN", models, X_train_w, X_test_w, y_train_w, y_test_w
-    )
-
-    ## select best model + print
-    best_row = df_results_1.sort_values(by="F1", ascending=False).iloc[0]
-    best_model_name = best_row["Model"]
-
-    ## get model key
-    best_key = best_row["ModelKey"]
-    best_model = best_row["ModelObj"]
-
-    ## report best (classical) model + plot relevant feature contribution
-    print("\n------------------------------------------------------------------------")
+    # 1. Choose the classical model (Wisconsin, cross-validation, no test data)
+    print(f"\n{line}")
     print(
-        f"NOTE: Found the best classical model -> {best_model_name.split(' USING ')[0]}"
+        f"STEP 1: Choosing the classical model with {n_folds}-fold cross-validation "
+        f"on the Wisconsin training split (minimum specificity {min_specificity}, "
+        f"recall tolerance {recall_tolerance} case)..."
     )
-    print("------------------------------------------------------------------------")
-    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_model_name}  ###")
+    print(line)
+    cv_w, choice_w = select_wisconsin_model(
+        models,
+        X_train_w,
+        y_train_w,
+        min_specificity,
+        n_folds=n_folds,
+        seed=seed,
+        recall_tolerance=recall_tolerance,
+    )
+    best_key = choice_w["chosen"]
+    display_selection(cv_w)
+    print(f"\nHighest mean recall: {choice_w['leader']}")
+    print(f"Not clearly different from it (within fold variation): {choice_w['tied']}")
+    print(f"NOTE: Selected the simplest of these -> {best_key}")
+
+    # 2. Final Wisconsin evaluation (test set, used once)
+    print(f"\n{line}")
+    print("STEP 2: Evaluating every classical model on the Wisconsin test set...")
+    print(line)
+    thresholds_w = dict(zip(cv_w["Model"], cv_w["Threshold"], strict=True))
+    df_results_w = create_df_result(
+        "WISCONSIN", models, X_train_w, X_test_w, y_train_w, y_test_w, thresholds_w
+    )
+    df_results_w["Selected"] = df_results_w["ModelKey"] == best_key
+    best_row = df_results_w[df_results_w["Selected"]].iloc[0]
+    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_row['Model']} ###")
     plot_feature_contribution(
-        best_model, best_key, feature_names, best_row["X_test"], y_test_w
+        best_row["ModelObj"], best_key, feature_names, best_row["X_test"], y_test_w
     )
 
+    # 3. Choose the image features (BreastMNIST validation split, no test data)
+    print(f"\n{line}")
     print(
-        "\n------------------------------------------------------------------------------------------------------------"
+        f"STEP 3: Choosing between CustomCNN and ResNet18 features with {best_key} "
+        "on the BreastMNIST validation split..."
     )
-    print(
-        "NEW TASKS: \n1. Evaluating model performance on BreastMNIST image dataset using CustomCNN & ResNet18 features..."
-    )
-    print("2. Finding the best deep neural network...")
-    print(
-        "------------------------------------------------------------------------------------------------------------"
-    )
-
-    # 1. Get model evaluation results (using {CustomCNN, ResNet18} features) + concat
-    print("\nNow using CustomCNN features...")
-    df_results_2 = create_df_result(
-        "CustomCNN",
-        {best_key: best_model},
-        X_train_cnn,
-        X_test_cnn,
+    print(line)
+    val_dnn, choice_dnn = select_image_features(
+        models[best_key],
+        {
+            "CustomCNN": (X_train_cnn, X_val_cnn),
+            "ResNet18": (X_train_resnet, X_val_resnet),
+        },
         y_train_dnn,
-        y_test_dnn,
+        y_val_dnn,
+        min_specificity,
+        seed=seed,
+        scale=best_key != "Random Forest",
+        recall_tolerance=recall_tolerance,
     )
-
-    print("\nNow using ResNet18 features...")
-    df_results_3 = create_df_result(
-        "ResNet18",
-        {best_key: best_model},
-        X_train_resnet,
-        X_test_resnet,
-        y_train_dnn,
-        y_test_dnn,
+    best_dnn_key = choice_dnn["chosen"]
+    display_selection(val_dnn)
+    print(f"\nHighest validation recall: {choice_dnn['leader']}")
+    print(
+        f"Not clearly different from it (within bootstrap variation): {choice_dnn['tied']}"
     )
+    print(f"NOTE: Selected the simplest of these -> {best_dnn_key}")
 
-    df_results_2_3 = pd.concat([df_results_2, df_results_3], ignore_index=True)
-
-    # 2. Find best deep neural network
-    best_row_dnn = df_results_2_3.sort_values(by="F1", ascending=False).iloc[0]
-    best_dnn_name = best_row_dnn["Model"]
-    best_dnn = best_row_dnn["ModelObj"]
-
-    ## report best (DNN) model + plot relevant feature contribution
-    print_dnn = "CustomCNN" if "CustomCNN" in best_dnn_name else "ResNet18"
-    print("\n------------------------------------------------------------------------")
-    print(f"NOTE: Found the best DNN model -> {print_dnn}")
-    print("------------------------------------------------------------------------")
-    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_dnn_name} ###")
+    # 4. Final image evaluation (test set, used once)
+    print(f"\n{line}")
+    print("STEP 4: Evaluating both image pipelines on the BreastMNIST test set...")
+    print(line)
+    thresholds_dnn = dict(zip(val_dnn["Model"], val_dnn["Threshold"], strict=True))
+    df_results_dnn = pd.concat(
+        [
+            create_df_result(
+                name,
+                {best_key: models[best_key]},
+                X_train,
+                X_test,
+                y_train_dnn,
+                y_test_dnn,
+                {best_key: thresholds_dnn[name]},
+            )
+            for name, X_train, X_test in [
+                ("CustomCNN", X_train_cnn, X_test_cnn),
+                ("ResNet18", X_train_resnet, X_test_resnet),
+            ]
+        ],
+        ignore_index=True,
+    )
+    df_results_dnn["Selected"] = df_results_dnn["Model"].str.contains(
+        f" USING {best_dnn_key} FEATURES", regex=False
+    )
+    best_row_dnn = df_results_dnn[df_results_dnn["Selected"]].iloc[0]
+    print(f"\n### FEATURE CONTRIBUTION PLOT: {best_row_dnn['Model']} ###")
     plot_shap_feature_contribution(
-        best_dnn, best_row_dnn["X_train"], best_row_dnn["X_test"]
+        best_row_dnn["ModelObj"], best_row_dnn["X_train"], best_row_dnn["X_test"]
     )
 
-    # Display summarized results
-    print(
-        "\n------------------------------------------------------------------------------------------------------------"
-    )
-    print("FINAL TASK: Displaying summarized results in two tables...")
-    print(
-        "------------------------------------------------------------------------------------------------------------"
-    )
-
+    # 5. Summary
+    print(f"\n{line}")
+    print("FINAL TASK: Displaying summarized test results (selected models marked)...")
+    print(line)
     print("RESULTS USING WISCONSIN FEATURES")
-    display_results(df_results_1)
-
+    display_results(df_results_w, selected=best_row["Model"])
     print("\nRESULTS USING CustomCNN + ResNet18 FEATURES")
-    display_results(df_results_2_3)
+    display_results(df_results_dnn, selected=best_row_dnn["Model"])
 
-    return df_results_1, df_results_2_3
+    return df_results_w, df_results_dnn, cv_w, val_dnn

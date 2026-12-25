@@ -37,8 +37,9 @@ def load_medmnist():
         [transforms.ToTensor(), transforms.Normalize(mean=[0.5], std=[0.5])]
     )
 
-    # training + test splits
+    # training + validation + test splits
     train_dataset = BreastMNIST(split="train", transform=transform, download=True)
+    val_dataset = BreastMNIST(split="val", transform=transform, download=True)
     test_dataset = BreastMNIST(split="test", transform=transform, download=True)
 
     # batch loaders
@@ -52,6 +53,7 @@ def load_medmnist():
         batch_size=64,
         shuffle=False,  # for feature extraction
     )
+    val_loader = DataLoader(val_dataset, batch_size=64, shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False)
 
-    return train_loader, train_eval_loader, test_loader
+    return train_loader, train_eval_loader, val_loader, test_loader

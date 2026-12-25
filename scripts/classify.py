@@ -5,6 +5,13 @@
 # %% [markdown]
 # ## Implementation Using Various Models
 
+# %%
+# Parameters (CI overrides these with papermill)
+MIN_SPECIFICITY = 0.80  # lowest acceptable specificity when choosing thresholds
+RECALL_TOLERANCE = 1  # malignant cases of recall to give up for higher specificity
+N_FOLDS = 5  # cross-validation folds for choosing the Wisconsin model
+SEED = 42
+
 # %% [markdown]
 # ### 1. Import Relevant Libraries, Modules, & Models
 
@@ -65,13 +72,16 @@ print(dataset.DESCR)
 # CustomCNN features
 X_train_cnn = np.load(DATABASE_DIR / "cnn_features_train.npy")
 X_test_cnn = np.load(DATABASE_DIR / "cnn_features_test.npy")
+X_val_cnn = np.load(DATABASE_DIR / "cnn_features_val.npy")
 
 # ResNet18 features
 X_train_resnet = np.load(DATABASE_DIR / "resnet_features_train.npy")
 X_test_resnet = np.load(DATABASE_DIR / "resnet_features_test.npy")
+X_val_resnet = np.load(DATABASE_DIR / "resnet_features_val.npy")
 
 y_train_dnn = np.load(DATABASE_DIR / "y_train.npy")
 y_test_dnn = np.load(DATABASE_DIR / "y_test.npy")
+y_val_dnn = np.load(DATABASE_DIR / "y_val.npy")
 
 # print for observation/validation
 print("X Train (CNN) =", X_train_cnn.shape, "| X Test (CNN) = ", X_test_cnn.shape)
@@ -82,6 +92,14 @@ print(
     X_test_resnet.shape,
 )
 print("y Train =", y_train_dnn.shape, "| y Test = ", y_test_dnn.shape)
+print(
+    "X Val (CNN) =",
+    X_val_cnn.shape,
+    "| X Val (ResNet) =",
+    X_val_resnet.shape,
+    "| y Val =",
+    y_val_dnn.shape,
+)
 
 # %% [markdown]
 # #### 3.2 Load Wisconsin Features (Split Data + Print Shape)
@@ -125,36 +143,47 @@ models = {
 # ### 6. Per Model Evaluation, Best Model Selection, & Re-evaluation on Different Dataset
 
 # %%
-## select best baseline model
-df_results_w, df_results_dnn = best_evaluate_select(
+## choose models without the test sets, then evaluate on each test set once
+df_results_w, df_results_dnn, df_cv_w, df_val_dnn = best_evaluate_select(
     models,
-    X_train_w,
-    X_train_cnn,
-    X_train_resnet,
-    X_test_w,
-    X_test_cnn,
-    X_test_resnet,
-    y_train_w,
-    y_train_dnn,
-    y_test_w,
-    y_test_dnn,
-    feature_names,
+    X_train_w=X_train_w,
+    X_test_w=X_test_w,
+    y_train_w=y_train_w,
+    y_test_w=y_test_w,
+    X_train_cnn=X_train_cnn,
+    X_val_cnn=X_val_cnn,
+    X_test_cnn=X_test_cnn,
+    X_train_resnet=X_train_resnet,
+    X_val_resnet=X_val_resnet,
+    X_test_resnet=X_test_resnet,
+    y_train_dnn=y_train_dnn,
+    y_val_dnn=y_val_dnn,
+    y_test_dnn=y_test_dnn,
+    feature_names=feature_names,
+    min_specificity=MIN_SPECIFICITY,
+    recall_tolerance=RECALL_TOLERANCE,
+    n_folds=N_FOLDS,
+    seed=SEED,
 )
 
 # %%
 # Save scores (read by CI)
 metrics = {
     row["Model"]: {
-        k: round(float(row[k]), 4)
-        for k in [
-            "Accuracy",
-            "Precision",
-            "Recall",
-            "Specificity",
-            "F1",
-            "ROC-AUC",
-            "PR-AUC",
-        ]
+        "Selected": bool(row["Selected"]),
+        **{
+            k: round(float(row[k]), 4)
+            for k in [
+                "Threshold",
+                "Accuracy",
+                "Precision",
+                "Recall",
+                "Specificity",
+                "F1",
+                "ROC-AUC",
+                "PR-AUC",
+            ]
+        },
     }
     for _, row in pd.concat([df_results_w, df_results_dnn]).iterrows()
 }
