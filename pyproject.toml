@@ -14,8 +14,8 @@ dependencies = [
     "pandas==3.1.2",
     "scikit-learn==1.10.0",
     "shap==0.54.1",
-    "torch==2.11.0",
-    "torchvision==0.26.0",
+    "torch==2.14.1",
+    "torchvision==0.29.1",
 ]
 
 [build-system]

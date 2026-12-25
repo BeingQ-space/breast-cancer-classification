@@ -168,7 +168,6 @@ Changes go through pull requests, and each pull request runs the following check
 - The Custom CNN underfits. Class weights, batch normalization, or more epochs could help.
 - BreastMNIST is also available at 64, 128, and 224 pixels, which should give the image models more to work with.
 - The CNN classification heads could be evaluated directly, and Grad-CAM could show which image regions the models focus on.
-- PyTorch 2.11.0 has a known security advisory (CVE-2025-3000) in torch.jit.script, which this project does not use. Upgrading to 2.13.0 or newer is planned and will also allow newer versions of setuptools.
 
 
 # Disclaimer
