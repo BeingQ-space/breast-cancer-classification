@@ -64,7 +64,7 @@ print(device)
 
 # %%
 # load data
-train_loader, train_eval_loader, test_loader = load_medmnist()
+train_loader, train_eval_loader, val_loader, test_loader = load_medmnist()
 print("BreastMNIST size = ", len(train_loader.dataset))
 print("Train batches = ", len(train_loader))
 
@@ -116,6 +116,11 @@ assert (y_train == y_train_resnet).all(), (
     "Label order mismatch between CNN and ResNet features"
 )
 X_test_resnet, _ = extract_features(resnet_features_model, test_loader, device)
+
+# validation features (extracted last for earlier steps to use the same random numbers)
+X_val_cnn, y_val = extract_features(cnn_features_model, val_loader, device)
+X_val_resnet, y_val_resnet = extract_features(resnet_features_model, val_loader, device)
+assert (y_val == y_val_resnet).all(), "Validation label order mismatch"
 print("ResNet18 feature shape = ", X_train_resnet.shape)
 
 # save models
@@ -129,3 +134,6 @@ np.save(DATABASE_DIR / "resnet_features_train.npy", X_train_resnet)
 np.save(DATABASE_DIR / "resnet_features_test.npy", X_test_resnet)
 np.save(DATABASE_DIR / "y_train.npy", y_train)
 np.save(DATABASE_DIR / "y_test.npy", y_test)
+np.save(DATABASE_DIR / "cnn_features_val.npy", X_val_cnn)
+np.save(DATABASE_DIR / "resnet_features_val.npy", X_val_resnet)
+np.save(DATABASE_DIR / "y_val.npy", y_val)
