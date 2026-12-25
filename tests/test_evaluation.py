@@ -6,6 +6,7 @@ import pytest
 from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.svm import SVC
 
@@ -83,3 +84,45 @@ def test_feature_contribution_plot_for_each_model_type(data, key, monkeypatch):
 
     bars = plt.gca().patches
     assert len(bars) == X_tr.shape[1]  # fewer than 15 features, so all are shown
+
+
+def test_malignant_scores_point_toward_malignant(data):
+    """Label 0 is malignant: higher scores must mean more likely malignant."""
+    X_tr, X_te, y_tr, y_te = data
+    for model in [LogisticRegression(max_iter=5000), SVC()]:  # proba / decision
+        model.fit(X_tr, y_tr)
+        scores = ev.malignant_scores(model, X_te)
+        assert roc_auc_score(y_te == ev.MALIGNANT, scores) > 0.5
+
+
+def test_evaluate_model_reports_malignant_metrics(data, monkeypatch):
+    X_tr, X_te, y_tr, y_te = data
+    monkeypatch.setattr(plt, "show", lambda *a, **k: None)
+
+    result = ev.evaluate_model(
+        "Logistic Regression USING TEST FEATURES",
+        LogisticRegression(max_iter=5000),
+        X_tr,
+        X_te,
+        y_tr,
+        y_te,
+    )
+
+    y_pred = result["ModelObj"].predict(X_te)
+    assert result["Recall"] == recall_score(y_te, y_pred, pos_label=ev.MALIGNANT)
+    assert result["Specificity"] == recall_score(y_te, y_pred, pos_label=ev.BENIGN)
+    for key in ["Precision", "F1", "ROC-AUC", "PR-AUC"]:
+        assert 0.0 <= result[key] <= 1.0
+
+
+def test_precision_recall_baseline_is_malignant_share(data, monkeypatch):
+    X_tr, X_te, y_tr, y_te = data
+    model = LogisticRegression(max_iter=5000).fit(X_tr, y_tr)
+    monkeypatch.setattr(plt, "show", lambda *a, **k: None)
+
+    ev.plot_precision_recall(model, X_te, y_te, "test")
+
+    baseline = [line for line in plt.gca().get_lines() if line.get_linestyle() == "--"]
+    assert len(baseline) == 1
+    expected = float((y_te == ev.MALIGNANT).mean())
+    assert list(baseline[0].get_ydata()) == [expected, expected]

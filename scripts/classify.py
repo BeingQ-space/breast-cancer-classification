@@ -108,9 +108,7 @@ print(
 models = {
     "Logistic Regression": LogisticRegression(max_iter=5000, random_state=42),
     "Random Forest": RandomForestClassifier(n_estimators=200, random_state=42),
-    "Support Vector Machine": SVC(
-        kernel="rbf", C=1, gamma="scale", probability=True, random_state=42
-    ),
+    "Support Vector Machine": SVC(kernel="rbf", C=1, gamma="scale", random_state=42),
 }
 
 # %% [markdown]
@@ -147,7 +145,16 @@ df_results_w, df_results_dnn = best_evaluate_select(
 # Save scores (read by CI)
 metrics = {
     row["Model"]: {
-        k: round(float(row[k]), 4) for k in ["Accuracy", "Precision", "Recall", "F1"]
+        k: round(float(row[k]), 4)
+        for k in [
+            "Accuracy",
+            "Precision",
+            "Recall",
+            "Specificity",
+            "F1",
+            "ROC-AUC",
+            "PR-AUC",
+        ]
     }
     for _, row in pd.concat([df_results_w, df_results_dnn]).iterrows()
 }

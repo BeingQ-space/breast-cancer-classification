@@ -14,7 +14,8 @@ METRICS = ROOT / "results" / "metrics.json"
 WISCONSIN_LR = "Logistic Regression USING WISCONSIN FEATURES"
 
 # the Wisconsin results are deterministic, so they must not fall below these
-BASELINE = {"Accuracy": 0.9825, "F1": 0.9861}
+# (malignant is the positive class: recall = malignant cases caught)
+BASELINE = {"Accuracy": 0.9825, "Recall": 0.9762, "Specificity": 0.9861}
 
 
 @pytest.fixture(scope="module")

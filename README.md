@@ -36,25 +36,25 @@ The project runs in two stages.
 **Stage 2:** Classification (`classify`)
 
 - trains Logistic Regression, Random Forest, and a Support Vector Machine on the Wisconsin data (features are scaled for Logistic Regression and SVM),
-- selects the best model by F1 score,
+- selects the best model by F1 score on the malignant class,
 - trains the same type of model on the Custom CNN and ResNet18 features and compares the results,
-- produces scores, confusion matrices, PCA plots, ROC curves, feature contribution plots, and a SHAP plot for the best image pipeline.
+- produces scores, confusion matrices, PCA plots, ROC and precision-recall curves, feature contribution plots, and a SHAP plot for the best image pipeline.
 
 
 # Results
 Results from the latest run on each test set (seed 42):
 
-| Model | Features | Accuracy | Precision | Recall | F1 | Malignant cases caught |
-|---|---|---|---|---|---|---|
-| Logistic Regression | Wisconsin | 0.9825 | 0.9861 | 0.9861 | 0.9861 | 41 of 42 |
-| Support Vector Machine | Wisconsin | 0.9825 | 0.9861 | 0.9861 | 0.9861 | 41 of 42 |
-| Random Forest | Wisconsin | 0.9561 | 0.9589 | 0.9722 | 0.9655 | 39 of 42 |
-| Logistic Regression | ResNet18 | 0.8782 | 0.9279 | 0.9035 | 0.9156 | 34 of 42 |
-| Logistic Regression | Custom CNN | 0.7821 | 0.7985 | 0.9386 | 0.8629 | 15 of 42 |
+| Model | Features | Accuracy | Precision | Recall | Specificity | F1 | ROC-AUC | PR-AUC | Malignant cases caught |
+|---|---|---|---|---|---|---|---|---|---|
+| Logistic Regression | Wisconsin | 0.9825 | 0.9762 | 0.9762 | 0.9861 | 0.9762 | 0.9954 | 0.9940 | 41 of 42 |
+| Support Vector Machine | Wisconsin | 0.9825 | 0.9762 | 0.9762 | 0.9861 | 0.9762 | 0.9950 | 0.9932 | 41 of 42 |
+| Random Forest | Wisconsin | 0.9561 | 0.9512 | 0.9286 | 0.9722 | 0.9398 | 0.9931 | 0.9893 | 39 of 42 |
+| Logistic Regression | ResNet18 | 0.8782 | 0.7556 | 0.8095 | 0.9035 | 0.7816 | 0.8949 | 0.7798 | 34 of 42 |
+| Logistic Regression | Custom CNN | 0.7821 | 0.6818 | 0.3571 | 0.9386 | 0.4688 | 0.7886 | 0.6120 | 15 of 42 |
 
 Some notes on the above table:
-- Benign is label 1 in both datasets, so precision, recall, and F1 are measured on the benign class. The last column shows how many of the 42 malignant cases in each test set were classified correctly, derived from the reported scores.
-- Logistic Regression and SVM tie on every metric. Logistic Regression is selected only because it comes first in the sorted results.
+- Malignant is the positive class, so precision, recall, and F1 describe malignant cases, and specificity is the share of benign cases correctly cleared. ROC-AUC and PR-AUC summarize performance across all decision thresholds, while the other columns use the default threshold of 0.5.
+- Logistic Regression and SVM tie on every metric at the default threshold, and their ROC-AUC and PR-AUC differ by less than 0.001. Logistic Regression is selected only because it comes first in the sorted results.
 - ResNet18 features catch far more malignant cases than the Custom CNN features. The Custom CNN stayed at the majority-class accuracy during training, which suggests it underfits.
 
 
@@ -164,7 +164,6 @@ Changes go through pull requests, and each pull request runs the following check
 
 # Limitations and Future Work
 - The best model is selected using the test set. Model selection should move to the validation split or cross-validation.
-- Metrics should be reported for the malignant class, along with precision-recall curves.
 - The Custom CNN underfits. Class weights, batch normalization, or more epochs could help.
 - BreastMNIST is also available at 64, 128, and 224 pixels, which should give the image models more to work with.
 - The CNN classification heads could be evaluated directly, and Grad-CAM could show which image regions the models focus on.
